@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -13,11 +14,24 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
+    val versionPropsFile = rootProject.file("version.properties")
+    val versionProps = Properties().apply {
+      if (versionPropsFile.exists()) {
+        versionPropsFile.inputStream().use { load(it) }
+      }
+    }
+    val appVersionCode = versionProps.getProperty("VERSION_CODE")?.toIntOrNull() ?: 1
+    val appVersionName = listOf(
+      versionProps.getProperty("VERSION_MAJOR") ?: "1",
+      versionProps.getProperty("VERSION_MINOR") ?: "0",
+      versionProps.getProperty("VERSION_PATCH") ?: "0"
+    ).joinToString(".")
+
     applicationId = "com.aistudio.equipvault.ckmnqr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = appVersionCode
+    versionName = appVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

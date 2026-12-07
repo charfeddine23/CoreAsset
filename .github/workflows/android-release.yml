@@ -1,0 +1,147 @@
+name: Android Release CI/CD
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: android-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    # Prevent infinite loop from automated version-bump commits
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Temurin JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle with caching
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode Release Keystore from Secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$STORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "::error::Missing required GitHub Secrets: KEYSTORE_BASE64, STORE_PASSWORD, and KEY_PASSWORD."
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "${{ github.workspace }}/my-upload-key.jks"
+          keytool -list -keystore "${{ github.workspace }}/my-upload-key.jks" -storepass "$STORE_PASSWORD" -alias upload >/dev/null
+
+      - name: Increment and extract versionName and versionCode
+        id: version
+        run: |
+          source version.properties
+          NEW_CODE=$((VERSION_CODE + 1))
+          NEW_PATCH=$((VERSION_PATCH + 1))
+          NEW_VERSION="${VERSION_MAJOR}.${VERSION_MINOR}.${NEW_PATCH}"
+
+          while git rev-parse "v${NEW_VERSION}" >/dev/null 2>&1; do
+            NEW_CODE=$((NEW_CODE + 1))
+            NEW_PATCH=$((NEW_PATCH + 1))
+            NEW_VERSION="${VERSION_MAJOR}.${VERSION_MINOR}.${NEW_PATCH}"
+          done
+
+          printf "VERSION_CODE=%s\nVERSION_MAJOR=%s\nVERSION_MINOR=%s\nVERSION_PATCH=%s\n" \
+            "$NEW_CODE" "$VERSION_MAJOR" "$VERSION_MINOR" "$NEW_PATCH" > version.properties
+
+          APP_NAME=$(sed -n 's/.*name="app_name">\([^<]*\)<\/string>.*/\1/p' app/src/main/res/values/strings.xml | head -n 1 | tr -d ' \r')
+          if [ -z "$APP_NAME" ]; then
+            APP_NAME="CoreAsset"
+          fi
+          APK_FILENAME="${APP_NAME}-v${NEW_VERSION}.apk"
+
+          echo "version_code=${NEW_CODE}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=v${NEW_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "apk_filename=${APK_FILENAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Build signed Release APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Rename Release APK
+        run: |
+          SRC_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$SRC_APK" ]; then
+            echo "::error::Release APK not found at $SRC_APK"
+            exit 1
+          fi
+          mkdir -p release_artifacts
+          cp "$SRC_APK" "release_artifacts/${{ steps.version.outputs.apk_filename }}"
+          ls -lh "release_artifacts/${{ steps.version.outputs.apk_filename }}"
+
+      - name: Commit bumped version.properties
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add version.properties
+          git commit -m "chore(release): bump version to v${{ steps.version.outputs.version_name }} (${{ steps.version.outputs.version_code }}) [skip ci]"
+          git pull --rebase origin "${GITHUB_REF_NAME}" || true
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
+      - name: Remove old GitHub Releases and tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          OLD_TAGS=$(gh release list --limit 100 --json tagName -q '.[].tagName')
+          for tag in $OLD_TAGS; do
+            echo "Deleting previous release and tag: $tag"
+            gh release delete "$tag" --yes --cleanup-tag || true
+          done
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag_name }}
+          name: ${{ steps.version.outputs.apk_filename }}
+          make_latest: true
+          body: |
+            Automated signed Release APK for **CoreAsset** (`v${{ steps.version.outputs.version_name }}`, `versionCode ${{ steps.version.outputs.version_code }}`).
+            Signed with the permanent project keystore (`com.aistudio.equipvault.ckmnqr`) so it installs directly over previous versions without data loss.
+          files: release_artifacts/${{ steps.version.outputs.apk_filename }}
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Clean up previous completed Actions runs
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          OLD_RUNS=$(gh api "repos/${{ github.repository }}/actions/runs?per_page=100" --jq ".workflow_runs[] | select(.id != ${{ github.run_id }} and .status == \"completed\") | .id")
+          for run_id in $OLD_RUNS; do
+            echo "Deleting old workflow run: $run_id"
+            gh api -X DELETE "repos/${{ github.repository }}/actions/runs/${run_id}" || true
+          done
+
+      - name: Clean up temporary keystore file
+        if: always()
+        run: rm -f "${{ github.workspace }}/my-upload-key.jks"
