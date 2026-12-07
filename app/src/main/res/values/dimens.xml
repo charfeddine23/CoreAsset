@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Responsive Spacing & Layout Dimensions (Compact / Phones) -->
+    <dimen name="screen_horizontal_padding">16dp</dimen>
+    <dimen name="screen_vertical_padding">14dp</dimen>
+    <dimen name="section_spacing">16dp</dimen>
+    <dimen name="grid_spacing">12dp</dimen>
+    <dimen name="card_padding">16dp</dimen>
+    <dimen name="card_padding_large">20dp</dimen>
+    <dimen name="card_radius">22dp</dimen>
+    <dimen name="card_radius_large">26dp</dimen>
+    <dimen name="input_radius">16dp</dimen>
+    <dimen name="chip_height">40dp</dimen>
+    <dimen name="button_height">52dp</dimen>
+    <dimen name="icon_box_size">46dp</dimen>
+    <dimen name="icon_box_small">34dp</dimen>
+    <dimen name="category_card_width">204dp</dimen>
+    <dimen name="department_card_width">240dp</dimen>
+    <dimen name="hero_image_height">210dp</dimen>
+    <dimen name="empty_image_height">150dp</dimen>
+    <dimen name="max_form_width">520dp</dimen>
+    <dimen name="modal_max_width">560dp</dimen>
+    <dimen name="nav_rail_width">88dp</dimen>
+    <dimen name="fab_size">56dp</dimen>
+    <dimen name="bottom_list_padding">112dp</dimen>
+
+    <!-- Scalable Typography Sizes (sp) -->
+    <dimen name="text_display_small">30sp</dimen>
+    <dimen name="text_display_small_line">36sp</dimen>
+    <dimen name="text_headline_medium">22sp</dimen>
+    <dimen name="text_headline_medium_line">30sp</dimen>
+    <dimen name="text_headline_small">19sp</dimen>
+    <dimen name="text_headline_small_line">26sp</dimen>
+    <dimen name="text_title_large">17sp</dimen>
+    <dimen name="text_title_large_line">24sp</dimen>
+    <dimen name="text_title_medium">15sp</dimen>
+    <dimen name="text_title_medium_line">21sp</dimen>
+    <dimen name="text_title_small">14sp</dimen>
+    <dimen name="text_title_small_line">19sp</dimen>
+    <dimen name="text_body_large">15sp</dimen>
+    <dimen name="text_body_large_line">22sp</dimen>
+    <dimen name="text_body_medium">13.5sp</dimen>
+    <dimen name="text_body_medium_line">19sp</dimen>
+    <dimen name="text_body_small">12sp</dimen>
+    <dimen name="text_body_small_line">16sp</dimen>
+    <dimen name="text_label_large">13.5sp</dimen>
+    <dimen name="text_label_large_line">18sp</dimen>
+    <dimen name="text_label_medium">12sp</dimen>
+    <dimen name="text_label_medium_line">16sp</dimen>
+    <dimen name="text_label_small">11sp</dimen>
+    <dimen name="text_label_small_line">14sp</dimen>
+</resources>

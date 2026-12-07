@@ -1,0 +1,6 @@
+{
+  "name": "CoreAsset",
+  "description": "Offline-first IT equipment and department inventory tracker with Arabic and English support",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
