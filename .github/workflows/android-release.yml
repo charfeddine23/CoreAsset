@@ -42,6 +42,9 @@ jobs:
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.STORE_PASSWORD }}
         run: |
+          STORE_PASSWORD=$(printf '%s' "$STORE_PASSWORD" | tr -d '\r\n')
+          KEY_PASSWORD=$(printf '%s' "$KEY_PASSWORD" | tr -d '\r\n')
+
           missing=""
           [ -z "$KEYSTORE_BASE64" ] && missing="$missing KEYSTORE_BASE64"
           [ -z "$STORE_PASSWORD" ] && missing="$missing STORE_PASSWORD"
@@ -52,15 +55,30 @@ jobs:
             exit 1
           fi
 
-          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "${{ github.workspace }}/my-upload-key.jks"; then
+          KEYSTORE_FILE="${{ github.workspace }}/my-upload-key.jks"
+          if ! printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]"`'\''' | base64 --decode > "$KEYSTORE_FILE"; then
             echo "::error::KEYSTORE_BASE64 could not be decoded. Make sure you copied the full Base64 string without missing characters."
             exit 1
           fi
 
-          if ! keytool -list -keystore "${{ github.workspace }}/my-upload-key.jks" -storepass "$STORE_PASSWORD" -alias upload >/dev/null 2>&1; then
-            echo "::error::Keystore verification failed. Check that STORE_PASSWORD matches the keystore and alias 'upload' exists."
-            exit 1
+          KEYSTORE_BYTES=$(wc -c < "$KEYSTORE_FILE" | tr -d '[:space:]')
+          echo "Decoded keystore size: ${KEYSTORE_BYTES} bytes"
+
+          if ! KEYTOOL_OUT=$(keytool -list -keystore "$KEYSTORE_FILE" -storepass "$STORE_PASSWORD" -alias upload 2>&1); then
+            TRIMMED_STORE=$(printf '%s' "$STORE_PASSWORD" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            TRIMMED_KEY=$(printf '%s' "$KEY_PASSWORD" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+            if [ -n "$TRIMMED_STORE" ] && keytool -list -keystore "$KEYSTORE_FILE" -storepass "$TRIMMED_STORE" -alias upload >/dev/null 2>&1; then
+              STORE_PASSWORD="$TRIMMED_STORE"
+              KEY_PASSWORD="$TRIMMED_KEY"
+              echo "Stripped accidental whitespace from keystore password."
+            else
+              echo "::error::Keystore verification failed (${KEYSTORE_BYTES} bytes). keytool output: $KEYTOOL_OUT"
+              exit 1
+            fi
           fi
+
+          echo "STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Increment and extract versionName and versionCode
         id: version
@@ -93,8 +111,6 @@ jobs:
       - name: Build signed Release APK
         env:
           KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || secrets.STORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon
